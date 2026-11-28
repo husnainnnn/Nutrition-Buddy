@@ -1,0 +1,130 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+
+  /* Health-food palette: fresh leaf green on warm cream. Solid colours only. */
+  --color-cream-50: #fdfbf6;
+  --color-cream-100: #faf7ef;
+  --color-cream-200: #f3eddd;
+  --color-cream-300: #e9dfc6;
+  --color-leaf-50: #eef7f0;
+  --color-leaf-100: #d9edde;
+  --color-leaf-200: #b5dcc2;
+  --color-leaf-300: #86c49b;
+  --color-leaf-400: #55a674;
+  --color-leaf-500: #378a5a;
+  --color-leaf-600: #2a6f47;
+  --color-leaf-700: #235839;
+  --color-leaf-800: #1e4630;
+  --color-leaf-900: #193a29;
+  --color-tomato-500: #d95f43;
+  --color-tomato-600: #c24a30;
+  --color-honey-400: #e8a93d;
+  --color-honey-500: #d99320;
+}
+
+:root {
+  --background: #faf7ef;
+  --foreground: #22301f;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+}
+
+/* ---- Tasteful motion: fade-up on mount, gentle step changes ---- */
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.animate-fade-up {
+  animation: fade-up 0.45s ease-out both;
+}
+
+.animate-fade-in {
+  animation: fade-in 0.3s ease-out both;
+}
+
+.animate-pop-in {
+  animation: pop-in 0.3s ease-out both;
+}
+
+.animate-slide-in {
+  animation: slide-in 0.35s ease-out both;
+}
+
+/* Staggered children: add .stagger > * delays */
+.stagger > *:nth-child(1) {
+  animation-delay: 0.02s;
+}
+.stagger > *:nth-child(2) {
+  animation-delay: 0.08s;
+}
+.stagger > *:nth-child(3) {
+  animation-delay: 0.14s;
+}
+.stagger > *:nth-child(4) {
+  animation-delay: 0.2s;
+}
+.stagger > *:nth-child(5) {
+  animation-delay: 0.26s;
+}
+.stagger > *:nth-child(6) {
+  animation-delay: 0.32s;
+}
+
+/* Progress ring sweep, used from the nutrition engine onward */
+.ring-sweep {
+  transition: stroke-dashoffset 0.8s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-up,
+  .animate-fade-in,
+  .animate-pop-in,
+  .animate-slide-in {
+    animation: none;
+  }
+}
