@@ -1,0 +1,103 @@
+// Nutrition Buddy — shared types.
+// Per-user data. Supabase Auth is wired in when env vars are set (later
+// milestone); until then everything lives in localStorage demo mode.
+
+export type Gender = "female" | "male" | "other";
+
+export type ActivityLevel =
+  | "sedentary" // desk, little exercise
+  | "light" // light exercise 1-3 days/week
+  | "moderate" // moderate exercise 3-5 days/week
+  | "active" // hard exercise 6-7 days/week
+  | "very-active"; // physical job + training
+
+export type Goal = "lose" | "maintain" | "gain" | "muscle";
+
+export type Diet = "veg" | "non-veg" | "desi" | "high-protein";
+
+export interface Profile {
+  name: string;
+  age: number | null;
+  gender: Gender;
+  weightKg: number | null;
+  heightCm: number | null;
+  activity: ActivityLevel;
+  goal: Goal;
+  diet: Diet;
+  /** Water goal in glasses per day (8 = the usual default). */
+  waterGlasses: number;
+  onboardingDone: boolean;
+}
+
+export interface Settings {
+  /** Optional third-party photo-analysis API key, stored only in the
+   *  user's own browser. Never committed, never synced. */
+  photoApiKey: string;
+}
+
+export interface AppState {
+  profile: Profile;
+  settings: Settings;
+}
+
+export const ACTIVITY_OPTIONS: { value: ActivityLevel; label: string; hint: string }[] = [
+  { value: "sedentary", label: "Mostly sitting", hint: "Desk work, little exercise" },
+  { value: "light", label: "Lightly active", hint: "Light exercise 1–3 days a week" },
+  { value: "moderate", label: "Moderately active", hint: "Exercise 3–5 days a week" },
+  { value: "active", label: "Very active", hint: "Hard exercise 6–7 days a week" },
+  { value: "very-active", label: "Extremely active", hint: "Physical job plus daily training" },
+];
+
+export const GOAL_OPTIONS: { value: Goal; label: string; hint: string }[] = [
+  { value: "lose", label: "Lose weight", hint: "A steady, healthy deficit" },
+  { value: "maintain", label: "Stay the same", hint: "Keep your current weight" },
+  { value: "gain", label: "Gain weight", hint: "A gentle surplus" },
+  { value: "muscle", label: "Build muscle", hint: "More protein, slow bulk" },
+];
+
+export const DIET_OPTIONS: { value: Diet; label: string; hint: string }[] = [
+  { value: "veg", label: "Vegetarian", hint: "No meat, fish or eggs" },
+  { value: "non-veg", label: "Non-veg", hint: "Everything, including meat" },
+  { value: "desi", label: "Desi", hint: "Pakistani home food — daal, roti, salan" },
+  { value: "high-protein", label: "High protein", hint: "Protein first, whatever the source" },
+];
+
+export const GENDER_OPTIONS: { value: Gender; label: string }[] = [
+  { value: "female", label: "Female" },
+  { value: "male", label: "Male" },
+  { value: "other", label: "Prefer not to say" },
+];
+
+export function defaultProfile(): Profile {
+  return {
+    name: "",
+    age: null,
+    gender: "female",
+    weightKg: null,
+    heightCm: null,
+    activity: "moderate",
+    goal: "maintain",
+    diet: "desi",
+    waterGlasses: 8,
+    onboardingDone: false,
+  };
+}
+
+export function emptyState(): AppState {
+  return {
+    profile: defaultProfile(),
+    settings: { photoApiKey: "" },
+  };
+}
+
+export function profileComplete(p: Profile): boolean {
+  return (
+    p.name.trim().length > 0 &&
+    p.age !== null &&
+    p.age > 0 &&
+    p.weightKg !== null &&
+    p.weightKg > 0 &&
+    p.heightCm !== null &&
+    p.heightCm > 0
+  );
+}
