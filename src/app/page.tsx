@@ -138,10 +138,10 @@ function TargetsCard({ t }: { t: NutritionTargets }) {
 const COMING = [
   {
     href: "/meals",
-    date: "Mon 30 Nov",
+    date: "Live",
     icon: BowlIcon,
     title: "Meal buddy",
-    text: "What to eat for your diet — and which food gives you how much protein.",
+    text: "What to eat for your diet — a full day's plan, and which food gives you how much protein.",
   },
   {
     href: "/log",
@@ -295,7 +295,7 @@ export default function TodayPage() {
           <Card className="animate-fade-up">
             <CardHeader
               title="A day that fits your target"
-              sub="Roughly how your calories split across the day — meal buddy turns this into real dishes tomorrow."
+              sub="Roughly how your calories split across the day — meal buddy turns this into real dishes on the Meals page."
             />
             <ul className="grid gap-3 p-5 sm:grid-cols-2 lg:grid-cols-4">
               {targets.mealSplit.map((m) => (
