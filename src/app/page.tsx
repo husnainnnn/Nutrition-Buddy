@@ -145,7 +145,7 @@ const COMING = [
   },
   {
     href: "/log",
-    date: "Tue 1 Dec",
+    date: "Live",
     icon: CameraIcon,
     title: "Photo meal check",
     text: "Snap a photo of your plate and get calories, macros and a health verdict.",
