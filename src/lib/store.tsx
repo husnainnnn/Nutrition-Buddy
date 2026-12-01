@@ -14,7 +14,7 @@ import {
   type ReactNode,
 } from "react";
 import { buildDemoState } from "./demo-data";
-import { emptyState, profileComplete, type AppState, type Profile, type Settings } from "./types";
+import { emptyState, profileComplete, type AppState, type PhotoAnalysis, type Profile, type Settings } from "./types";
 
 const STORAGE_KEY = "nb-data-v1";
 
@@ -25,7 +25,8 @@ function loadStored(): AppState | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as AppState;
     if (!parsed || typeof parsed !== "object" || !parsed.profile) return null;
-    return parsed;
+    // States saved before photo analysis (Tue 1 Dec) have no analyses list.
+    return { ...parsed, analyses: Array.isArray(parsed.analyses) ? parsed.analyses : [] };
   } catch {
     return null;
   }
@@ -37,6 +38,8 @@ interface DataContextValue {
   updateProfile: (patch: Partial<Profile>) => void;
   setProfile: (p: Profile) => void;
   updateSettings: (patch: Partial<Settings>) => void;
+  addAnalysis: (a: PhotoAnalysis) => void;
+  removeAnalysis: (id: string) => void;
   loadDemoData: () => void;
   clearAllData: () => void;
 }
@@ -78,6 +81,15 @@ export function DataProvider({ children }: { children: ReactNode }) {
     setState((s) => ({ ...s, settings: { ...s.settings, ...patch } }));
   }, []);
 
+  const addAnalysis = useCallback((a: PhotoAnalysis) => {
+    // Newest first, capped at 30 so downscaled photos can't bloat storage.
+    setState((s) => ({ ...s, analyses: [a, ...s.analyses].slice(0, 30) }));
+  }, []);
+
+  const removeAnalysis = useCallback((id: string) => {
+    setState((s) => ({ ...s, analyses: s.analyses.filter((a) => a.id !== id) }));
+  }, []);
+
   const loadDemoData = useCallback(() => {
     setState(buildDemoState());
   }, []);
@@ -93,7 +105,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
   return (
     <DataContext.Provider
-      value={{ state, ready, updateProfile, setProfile, updateSettings, loadDemoData, clearAllData }}
+      value={{ state, ready, updateProfile, setProfile, updateSettings, addAnalysis, removeAnalysis, loadDemoData, clearAllData }}
     >
       {children}
     </DataContext.Provider>

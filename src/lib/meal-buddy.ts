@@ -83,7 +83,7 @@ export const FOODS: Food[] = [
     carbsG: 1,
     fatG: 11,
     proteinPer100g: 13,
-    diets: MEAT,
+    diets: ["non-veg", "desi", "high-protein"], // desi plans serve anda paratha
     slots: ["Breakfast", "Snack"],
     note: "Cheap, complete protein — the white is almost pure protein.",
   },

@@ -22,5 +22,6 @@ export function buildDemoState(): AppState {
   return {
     profile: { ...DEMO_PROFILE },
     settings: { photoApiKey: "" },
+    analyses: [],
   };
 }
