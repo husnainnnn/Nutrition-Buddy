@@ -35,9 +35,49 @@ export interface Settings {
   photoApiKey: string;
 }
 
+export type Verdict = "Great choice" | "Good meal" | "Okay — room to improve" | "Treat meal";
+
+export interface PhotoAnalysisItem {
+  foodId: string;
+  name: string;
+  servings: number;
+  calories: number;
+  proteinG: number;
+  carbsG: number;
+  fatG: number;
+}
+
+/** One analysed plate: the photo (downscaled data URL, browser-only),
+ *  the foods matched on it, the estimate, the verdict and the swap. */
+export interface PhotoAnalysis {
+  id: string;
+  createdAt: string; // ISO timestamp
+  slot: "Breakfast" | "Lunch" | "Dinner" | "Snack";
+  photoDataUrl: string | null;
+  description: string;
+  items: PhotoAnalysisItem[];
+  calories: number;
+  proteinG: number;
+  carbsG: number;
+  fatG: number;
+  score: number; // 0..100
+  verdict: Verdict;
+  verdictNote: string;
+  swap: {
+    kind: "swap" | "add";
+    fromName: string | null;
+    toName: string;
+    proteinDelta: number;
+    calorieDelta: number;
+    note: string;
+  } | null;
+}
+
 export interface AppState {
   profile: Profile;
   settings: Settings;
+  /** Saved photo analyses, newest first. Kept small (see store cap). */
+  analyses: PhotoAnalysis[];
 }
 
 export const ACTIVITY_OPTIONS: { value: ActivityLevel; label: string; hint: string }[] = [
@@ -87,6 +127,7 @@ export function emptyState(): AppState {
   return {
     profile: defaultProfile(),
     settings: { photoApiKey: "" },
+    analyses: [],
   };
 }
 

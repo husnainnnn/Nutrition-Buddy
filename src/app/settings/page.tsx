@@ -124,7 +124,7 @@ export default function SettingsPage() {
       <Card>
         <CardHeader
           title="Photo analysis key (optional)"
-          sub="For the Tue 1 Dec photo meal check. Leave empty to use the built-in offline estimate."
+          sub="Photo check is live and estimates offline from the food database. A key is optional for a future photo service."
         />
         <div className="space-y-3 p-5">
           <Field label="API key" hint="Stored only in this browser. Never sent anywhere except the photo service you choose.">
