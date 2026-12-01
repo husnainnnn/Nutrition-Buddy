@@ -1,29 +1,569 @@
-// Daily Log — meal photo upload + analysis (Tue 1 Dec) and the end-of-day
-// report (Wed 2 Dec). Both land here.
+// Daily Log — photo meal check (Tue 1 Dec) and the end-of-day report
+// (Wed 2 Dec). Photo check: snap a plate, say what's on it, get estimated
+// calories / protein / macros, a health verdict and a better alternative.
+// Everything is estimated offline from the food database — the photo is
+// downscaled in the browser and never leaves it.
 
-import Link from "next/link";
-import { Card } from "@/components/ui";
-import { CameraIcon } from "@/components/icons";
+"use client";
+
+import { useMemo, useRef, useState } from "react";
+import { useData } from "@/lib/store";
+import { calculateTargets } from "@/lib/nutrition";
+import {
+  analysePlate,
+  buildAnalysis,
+  matchFoods,
+  type PlateResult,
+} from "@/lib/photo-analysis";
+import { FOODS, foodsForDiet, type MealSlot } from "@/lib/meal-buddy";
+import type { Verdict } from "@/lib/types";
+import { Card, CardHeader, Field, GhostButton, OptionCard, PrimaryButton, TextInput } from "@/components/ui";
+import { ProgressRing, useCountUp } from "@/components/ProgressRing";
+import { BowlIcon, CameraIcon, LeafIcon } from "@/components/icons";
+
+const SLOTS: MealSlot[] = ["Breakfast", "Lunch", "Dinner", "Snack"];
+
+function defaultSlot(): MealSlot {
+  const h = new Date().getHours();
+  if (h < 11) return "Breakfast";
+  if (h < 16) return "Lunch";
+  if (h < 21) return "Dinner";
+  return "Snack";
+}
+
+/** Downscale a photo to a small JPEG data URL so it fits in localStorage. */
+async function readPhoto(file: File): Promise<string> {
+  try {
+    const bitmap = await createImageBitmap(file);
+    const max = 640;
+    const scale = Math.min(1, max / Math.max(bitmap.width, bitmap.height));
+    const w = Math.max(1, Math.round(bitmap.width * scale));
+    const h = Math.max(1, Math.round(bitmap.height * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Canvas unavailable");
+    ctx.drawImage(bitmap, 0, 0, w, h);
+    bitmap.close();
+    return canvas.toDataURL("image/jpeg", 0.8);
+  } catch {
+    // Fallback: keep the original file as a data URL (large, but works).
+    return await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => reject(new Error("Could not read that photo"));
+      reader.readAsDataURL(file);
+    });
+  }
+}
+
+const VERDICT_STYLE: Record<Verdict, string> = {
+  "Great choice": "bg-leaf-100 text-leaf-800",
+  "Good meal": "bg-leaf-50 text-leaf-700",
+  "Okay — room to improve": "bg-honey-400/20 text-honey-500",
+  "Treat meal": "bg-tomato-500/10 text-tomato-600",
+};
+
+function VerdictBadge({ verdict }: { verdict: Verdict }) {
+  return (
+    <span className={`inline-block rounded-full px-3 py-1 text-xs font-bold ${VERDICT_STYLE[verdict]}`}>
+      {verdict}
+    </span>
+  );
+}
+
+function MacroBar({
+  name,
+  grams,
+  kcal,
+  share,
+  barClassName,
+}: {
+  name: string;
+  grams: number;
+  kcal: number;
+  share: number;
+  barClassName: string;
+}) {
+  return (
+    <div>
+      <div className="flex items-baseline justify-between text-sm">
+        <span className="font-medium text-stone-700">{name}</span>
+        <span className="text-stone-500">
+          <span className="font-semibold text-stone-800">{grams}g</span> · {kcal} kcal
+        </span>
+      </div>
+      <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-cream-200">
+        <div
+          className={`h-full rounded-full transition-[width] duration-700 ease-out ${barClassName}`}
+          style={{ width: `${Math.max(0, Math.min(100, share * 100))}%` }}
+        />
+      </div>
+    </div>
+  );
+}
+
+function ResultCard({ result, onSave, saved }: { result: PlateResult; onSave: () => void; saved: boolean }) {
+  const { state } = useData();
+  const targets = calculateTargets(state.profile);
+  const score = useCountUp(result.score);
+  const proteinKcal = result.proteinG * 4;
+  const carbsKcal = result.carbsG * 4;
+  const fatKcal = result.fatG * 9;
+  const ringClass =
+    result.score >= 75
+      ? "stroke-leaf-600"
+      : result.score >= 55
+        ? "stroke-leaf-500"
+        : result.score >= 35
+          ? "stroke-honey-400"
+          : "stroke-tomato-500";
+
+  return (
+    <Card className="animate-pop-in p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-base font-semibold text-leaf-900">Your plate, estimated</h2>
+          <p className="mt-0.5 text-sm text-stone-500">
+            Offline estimate from our food database — brands and recipes vary a little.
+          </p>
+        </div>
+        <VerdictBadge verdict={result.verdict} />
+      </div>
+
+      <div className="mt-4 flex flex-col items-center gap-4 sm:flex-row sm:gap-6">
+        <ProgressRing fraction={result.score / 100} label={`Health score ${result.score} out of 100`} fillClassName={ringClass}>
+          <span className="text-3xl font-bold tracking-tight text-leaf-900">{score}</span>
+          <span className="text-xs font-medium text-stone-500">/ 100 health score</span>
+        </ProgressRing>
+        <div className="flex-1 text-center sm:text-left">
+          <p className="text-sm leading-relaxed text-stone-600">{result.verdictNote}</p>
+          <p className="mt-2 text-2xl font-bold text-leaf-900">
+            {result.calories.toLocaleString()} <span className="text-sm font-medium text-stone-500">kcal</span>
+          </p>
+          {targets ? (
+            <p className="text-xs text-stone-500">
+              {Math.round((result.calories / targets.calories) * 100)}% of your daily{" "}
+              {targets.calories.toLocaleString()} kcal · {Math.round((result.proteinG / targets.proteinG) * 100)}%
+              of your {targets.proteinG}g protein target
+            </p>
+          ) : null}
+        </div>
+      </div>
+
+      <div className="mt-5 space-y-3.5">
+        <MacroBar name="Protein" grams={result.proteinG} kcal={proteinKcal} share={result.calories ? proteinKcal / result.calories : 0} barClassName="bg-leaf-500" />
+        <MacroBar name="Carbs" grams={result.carbsG} kcal={carbsKcal} share={result.calories ? carbsKcal / result.calories : 0} barClassName="bg-honey-400" />
+        <MacroBar name="Fat" grams={result.fatG} kcal={fatKcal} share={result.calories ? fatKcal / result.calories : 0} barClassName="bg-tomato-500" />
+      </div>
+
+      <div className="mt-5">
+        <h3 className="text-sm font-semibold text-stone-800">What we counted</h3>
+        <ul className="mt-2 space-y-1.5 text-sm">
+          {result.items.map((it) => (
+            <li key={it.foodId} className="flex justify-between gap-3">
+              <span className="text-stone-600">
+                {it.name}
+                {it.servings > 1 ? <span className="text-stone-400"> × {it.servings}</span> : null}
+              </span>
+              <span className="shrink-0 text-stone-500">
+                {it.calories} kcal · {it.proteinG}g protein
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      {result.swap ? (
+        <div className="mt-5 rounded-xl bg-leaf-50 px-4 py-3">
+          <p className="flex items-center gap-2 text-sm font-semibold text-leaf-800">
+            <LeafIcon className="h-4 w-4" />
+            A better alternative
+          </p>
+          <p className="mt-1 text-sm leading-relaxed text-stone-600">{result.swap.note}</p>
+          <p className="mt-1 text-xs font-medium text-leaf-700">
+            {result.swap.proteinDelta >= 0 ? `+${result.swap.proteinDelta}g protein` : `${result.swap.proteinDelta}g protein`}
+            {result.swap.calorieDelta !== 0
+              ? ` · ${result.swap.calorieDelta < 0 ? "" : "+"}${result.swap.calorieDelta} kcal`
+              : " · same calories"}{" "}
+            per serving {result.swap.kind === "add" ? "added" : "swapped"}
+          </p>
+        </div>
+      ) : (
+        <p className="mt-5 rounded-xl bg-leaf-50 px-4 py-3 text-sm leading-relaxed text-stone-600">
+          No swap needed — every food on this plate already earns its calories.
+        </p>
+      )}
+
+      <div className="mt-5">
+        {saved ? (
+          <p className="rounded-xl bg-leaf-100 px-4 py-2.5 text-sm font-medium text-leaf-800 animate-fade-in">
+            Saved to your log.
+          </p>
+        ) : (
+          <PrimaryButton onClick={onSave}>Save to my log</PrimaryButton>
+        )}
+      </div>
+    </Card>
+  );
+}
 
 export default function LogPage() {
+  const { state, addAnalysis, removeAnalysis } = useData();
+  const p = state.profile;
+  const dietFoods = useMemo(() => foodsForDiet(p.diet), [p.diet]);
+
+  const [photo, setPhoto] = useState<string | null>(null);
+  const [photoError, setPhotoError] = useState("");
+  const [slot, setSlot] = useState<MealSlot>(defaultSlot);
+  const [description, setDescription] = useState("");
+  const [query, setQuery] = useState("");
+  const [picked, setPicked] = useState<{ foodId: string; servings: number }[]>([]);
+  const [result, setResult] = useState<PlateResult | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [matchNote, setMatchNote] = useState("");
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const pickedIds = new Set(picked.map((x) => x.foodId));
+  const searchResults = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return dietFoods.slice(0, 6);
+    return dietFoods.filter(
+      (f) => f.name.toLowerCase().includes(q) || f.note?.toLowerCase().includes(q)
+    );
+  }, [query, dietFoods]);
+
+  const addFood = (foodId: string) => {
+    setPicked((prev) =>
+      prev.some((x) => x.foodId === foodId)
+        ? prev
+        : [...prev, { foodId, servings: 1 }]
+    );
+    setResult(null);
+    setSaved(false);
+  };
+
+  const setServings = (foodId: string, servings: number) => {
+    setPicked((prev) =>
+      servings <= 0
+        ? prev.filter((x) => x.foodId !== foodId)
+        : prev.map((x) => (x.foodId === foodId ? { ...x, servings } : x))
+    );
+    setResult(null);
+    setSaved(false);
+  };
+
+  const findFromDescription = () => {
+    const hits = matchFoods(description, p.diet);
+    if (hits.length === 0) {
+      setMatchNote("Nothing matched that description — try the food list below.");
+      return;
+    }
+    setPicked((prev) => {
+      const next = [...prev];
+      for (const f of hits) {
+        if (!next.some((x) => x.foodId === f.id)) next.push({ foodId: f.id, servings: 1 });
+      }
+      return next;
+    });
+    setMatchNote(`Matched ${hits.map((f) => f.name).join(", ")} — check the servings, then analyse.`);
+    setResult(null);
+    setSaved(false);
+  };
+
+  const onPhoto = async (file: File | undefined) => {
+    if (!file) return;
+    setPhotoError("");
+    try {
+      setPhoto(await readPhoto(file));
+    } catch {
+      setPhotoError("That photo could not be read — try another one.");
+    }
+  };
+
+  const analyse = () => {
+    const r = analysePlate(picked, p.diet);
+    if (r) {
+      setResult(r);
+      setSaved(false);
+    }
+  };
+
+  const save = () => {
+    if (!result) return;
+    addAnalysis(buildAnalysis(result, slot, photo, description));
+    setSaved(true);
+  };
+
+  const resetForm = () => {
+    setPhoto(null);
+    setDescription("");
+    setQuery("");
+    setPicked([]);
+    setResult(null);
+    setSaved(false);
+    setMatchNote("");
+    if (fileRef.current) fileRef.current.value = "";
+  };
+
   return (
-    <div className="mx-auto max-w-xl animate-fade-up">
-      <Card className="p-8 text-center">
-        <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-leaf-100 text-leaf-700">
-          <CameraIcon className="h-7 w-7" />
-        </span>
-        <h1 className="mt-4 text-xl font-bold text-leaf-900">Daily log is on its way</h1>
-        <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-stone-500">
-          Snap a photo of your meal and get calories, macros and a health verdict on{" "}
-          <strong className="text-stone-700">Tue 1 Dec</strong>. The end-of-day report follows on{" "}
-          <strong className="text-stone-700">Wed 2 Dec</strong>.
+    <div className="mx-auto max-w-xl space-y-6 animate-fade-up">
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight text-leaf-900">Photo meal check</h1>
+        <p className="mt-1 text-sm text-stone-500">
+          Snap your plate, tell us what&apos;s on it, and get calories, macros, a health
+          verdict and a better alternative.
         </p>
-        <Link
-          href="/"
-          className="mt-5 inline-block rounded-xl bg-leaf-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-leaf-700"
-        >
-          Back to Today
-        </Link>
+      </div>
+
+      <Card>
+        <CardHeader
+          title="Your plate"
+          sub="The photo stays in this browser — it is never uploaded anywhere."
+        />
+        <div className="space-y-4 p-5">
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            className="hidden"
+            onChange={(e) => void onPhoto(e.target.files?.[0])}
+          />
+          {photo ? (
+            <div className="animate-fade-in">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={photo}
+                alt="Your meal"
+                className="max-h-64 w-full rounded-xl border border-cream-200 object-cover"
+              />
+              <div className="mt-2 flex gap-2">
+                <GhostButton onClick={() => fileRef.current?.click()}>Retake photo</GhostButton>
+                <GhostButton
+                  onClick={() => {
+                    setPhoto(null);
+                    if (fileRef.current) fileRef.current.value = "";
+                  }}
+                >
+                  Remove
+                </GhostButton>
+              </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => fileRef.current?.click()}
+              className="flex w-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-leaf-300 bg-leaf-50 px-4 py-8 text-leaf-700 transition hover:border-leaf-500 hover:bg-leaf-100"
+            >
+              <CameraIcon className="h-8 w-8" />
+              <span className="text-sm font-semibold">Snap or upload a photo of your meal</span>
+              <span className="text-xs text-stone-500">Camera or gallery — JPG or PNG</span>
+            </button>
+          )}
+          {photoError ? <p className="text-sm text-tomato-600">{photoError}</p> : null}
+
+          <Field label="Which meal is this?">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {SLOTS.map((s) => (
+                <OptionCard
+                  key={s}
+                  selected={slot === s}
+                  onSelect={() => setSlot(s)}
+                  title={s}
+                />
+              ))}
+            </div>
+          </Field>
+
+          <Field
+            label="What's on the plate?"
+            hint="Type it in your own words — e.g. daal chawal and 2 rotis — then tap Find foods."
+          >
+            <div className="flex gap-2">
+              <TextInput
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Daal chawal, 2 rotis…"
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") findFromDescription();
+                }}
+              />
+              <GhostButton type="button" onClick={findFromDescription} className="shrink-0">
+                Find foods
+              </GhostButton>
+            </div>
+          </Field>
+          {matchNote ? <p className="text-xs leading-relaxed text-stone-500">{matchNote}</p> : null}
+
+          <Field label="Pick the foods" hint={`Showing foods for your ${p.diet} diet — search to narrow it down.`}>
+            <TextInput
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search foods…"
+            />
+          </Field>
+          <ul className="space-y-2">
+            {searchResults.map((f) => (
+              <li
+                key={f.id}
+                className="flex items-center justify-between gap-3 rounded-xl border border-cream-200 bg-cream-50 px-3.5 py-2.5"
+              >
+                <span>
+                  <span className="block text-sm font-medium text-stone-800">{f.name}</span>
+                  <span className="block text-xs text-stone-500">
+                    {f.serving} · {f.calories} kcal · {f.proteinG}g protein
+                  </span>
+                </span>
+                <GhostButton
+                  type="button"
+                  onClick={() => addFood(f.id)}
+                  disabled={pickedIds.has(f.id)}
+                  className="shrink-0 px-3 py-1.5 text-xs"
+                >
+                  {pickedIds.has(f.id) ? "Added" : "Add"}
+                </GhostButton>
+              </li>
+            ))}
+            {searchResults.length === 0 ? (
+              <li className="rounded-xl border border-cream-200 px-3.5 py-3 text-sm text-stone-500">
+                No food matches that search — try a shorter word, like &ldquo;daal&rdquo;.
+              </li>
+            ) : null}
+          </ul>
+
+          {picked.length > 0 ? (
+            <div>
+              <h3 className="text-sm font-semibold text-stone-800">On your plate</h3>
+              <ul className="mt-2 space-y-2">
+                {picked.map((x) => {
+                  const f = FOODS.find((food) => food.id === x.foodId);
+                  if (!f) return null;
+                  return (
+                    <li
+                      key={x.foodId}
+                      className="flex items-center justify-between gap-3 rounded-xl border border-leaf-300 bg-leaf-50 px-3.5 py-2.5 animate-fade-in"
+                    >
+                      <span>
+                        <span className="block text-sm font-medium text-stone-800">{f.name}</span>
+                        <span className="block text-xs text-stone-500">
+                          {f.serving} · {f.calories * x.servings} kcal ·{" "}
+                          {Math.round(f.proteinG * x.servings * 10) / 10}g protein
+                        </span>
+                      </span>
+                      <span className="flex shrink-0 items-center gap-1">
+                        <button
+                          type="button"
+                          aria-label={`One less serving of ${f.name}`}
+                          onClick={() => setServings(x.foodId, x.servings - 1)}
+                          className="flex h-8 w-8 items-center justify-center rounded-lg border border-leaf-300 bg-white text-base font-bold text-leaf-700 transition hover:bg-leaf-100"
+                        >
+                          −
+                        </button>
+                        <span className="w-6 text-center text-sm font-semibold">{x.servings}</span>
+                        <button
+                          type="button"
+                          aria-label={`One more serving of ${f.name}`}
+                          onClick={() => setServings(x.foodId, x.servings + 1)}
+                          className="flex h-8 w-8 items-center justify-center rounded-lg border border-leaf-300 bg-white text-base font-bold text-leaf-700 transition hover:bg-leaf-100"
+                        >
+                          +
+                        </button>
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ) : null}
+
+          <div className="flex flex-wrap gap-2">
+            <PrimaryButton onClick={analyse} disabled={picked.length === 0}>
+              Analyse my plate
+            </PrimaryButton>
+            {picked.length > 0 || photo || description ? (
+              <GhostButton type="button" onClick={resetForm}>
+                Start over
+              </GhostButton>
+            ) : null}
+          </div>
+          {state.settings.photoApiKey ? (
+            <p className="text-xs leading-relaxed text-stone-400">
+              You have a photo key saved in Settings — this version still estimates offline
+              from the food database; the key stays in your browser.
+            </p>
+          ) : null}
+        </div>
+      </Card>
+
+      {result ? <ResultCard result={result} onSave={save} saved={saved} /> : null}
+
+      <Card>
+        <CardHeader
+          title="Checked plates"
+          sub="Saved analyses — your photo log so far. The end-of-day report (Wed 2 Dec) will total these against your targets."
+        />
+        {state.analyses.length === 0 ? (
+          <p className="p-5 text-sm leading-relaxed text-stone-500">
+            No plates checked yet. Analyse your first meal above and save it — it will
+            appear here with its photo and verdict.
+          </p>
+        ) : (
+          <ul className="space-y-3 p-5">
+            {state.analyses.map((a) => (
+              <li
+                key={a.id}
+                className="flex gap-3 rounded-xl border border-cream-200 bg-cream-50 p-3 animate-fade-in"
+              >
+                {a.photoDataUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={a.photoDataUrl}
+                    alt={a.description || "Checked meal"}
+                    className="h-16 w-16 shrink-0 rounded-lg object-cover"
+                  />
+                ) : (
+                  <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg bg-leaf-100 text-leaf-700">
+                    <BowlIcon className="h-7 w-7" />
+                  </span>
+                )}
+                <div className="min-w-0 flex-1">
+                  <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-stone-800">
+                    <span>{a.slot}</span>
+                    <VerdictBadge verdict={a.verdict} />
+                  </p>
+                  <p className="mt-0.5 truncate text-xs text-stone-500">
+                    {a.description || a.items.map((it) => it.name).join(", ")}
+                  </p>
+                  <p className="mt-0.5 text-xs text-stone-500">
+                    {new Date(a.createdAt).toLocaleString("en-GB", {
+                      day: "numeric",
+                      month: "short",
+                      hour: "numeric",
+                      minute: "2-digit",
+                    })}{" "}
+                    · {a.calories} kcal · {a.proteinG}g protein · score {a.score}/100
+                  </p>
+                  {a.swap ? (
+                    <p className="mt-1 text-xs leading-relaxed text-leaf-700">
+                      {a.swap.kind === "add"
+                        ? `Add: ${a.swap.toName}`
+                        : `Swap: ${a.swap.fromName} → ${a.swap.toName}`}
+                    </p>
+                  ) : null}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => removeAnalysis(a.id)}
+                  className="shrink-0 self-start rounded-lg px-2 py-1 text-xs font-semibold text-tomato-600 transition hover:bg-red-50"
+                >
+                  Delete
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
       </Card>
     </div>
   );
