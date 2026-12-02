@@ -15,6 +15,7 @@ import {
 } from "@/lib/nutrition";
 import { Card, CardHeader } from "@/components/ui";
 import { ProgressRing, useCountUp } from "@/components/ProgressRing";
+import { analysesForDay, todayKey } from "@/lib/daily-report";
 import { BowlIcon, CameraIcon, ChartIcon, DropletIcon, LeafIcon, LogIcon } from "@/components/icons";
 
 function labelFor<T extends string>(options: { value: T; label: string }[], value: T): string {
@@ -85,11 +86,13 @@ function BmiScale({ bmi }: { bmi: number }) {
   );
 }
 
-function TargetsCard({ t }: { t: NutritionTargets }) {
+function TargetsCard({ t, loggedCalories }: { t: NutritionTargets; loggedCalories: number }) {
   const calories = useCountUp(t.calories);
+  const logged = useCountUp(loggedCalories);
   const proteinKcal = t.proteinG * 4;
   const carbsKcal = t.carbsG * 4;
   const fatKcal = t.fatG * 9;
+  const loggedPct = Math.round((loggedCalories / t.calories) * 100);
 
   return (
     <Card className="animate-fade-up p-5 md:col-span-1">
@@ -99,7 +102,11 @@ function TargetsCard({ t }: { t: NutritionTargets }) {
       </div>
 
       <div className="mt-4 flex justify-center">
-        <ProgressRing fraction={1} label={`${t.calories} kilocalories per day`}>
+        <ProgressRing
+          fraction={Math.min(1, loggedCalories / t.calories)}
+          label={`${loggedCalories} of ${t.calories} kilocalories logged today`}
+          fillClassName={loggedPct > 120 ? "stroke-tomato-500" : "stroke-leaf-600"}
+        >
           <span className="text-3xl font-bold tracking-tight text-leaf-900">
             {calories.toLocaleString()}
           </span>
@@ -107,8 +114,16 @@ function TargetsCard({ t }: { t: NutritionTargets }) {
         </ProgressRing>
       </div>
       <p className="mt-2 text-center text-xs leading-relaxed text-stone-500">
-        Your whole day&apos;s budget, still ahead of you. Log meals from Wed 2 Dec and this
-        ring will fill up as you eat.
+        {loggedCalories > 0 ? (
+          <>
+            <span className="font-semibold text-leaf-700">
+              {logged.toLocaleString()} kcal logged so far ({loggedPct}%)
+            </span>{" "}
+            — the ring fills up as you log meals.
+          </>
+        ) : (
+          "Your whole day's budget, still ahead of you. Log meals from the Daily Log page and this ring will fill up as you eat."
+        )}
       </p>
 
       <div className="mt-5 space-y-3.5">
@@ -152,7 +167,7 @@ const COMING = [
   },
   {
     href: "/log",
-    date: "Wed 2 Dec",
+    date: "Live",
     icon: LogIcon,
     title: "Daily log + report",
     text: "Log meals through the day and get an end-of-day report against your targets.",
@@ -171,6 +186,10 @@ export default function TodayPage() {
   const p = state.profile;
   const targets = calculateTargets(p);
   const bmiInfo = targets ? BMI_CATEGORY_LABELS[targets.bmiCategory] : null;
+  const loggedCalories = analysesForDay(state.analyses, todayKey()).reduce(
+    (s, a) => s + a.calories,
+    0
+  );
 
   return (
     <div className="space-y-6">
@@ -187,7 +206,7 @@ export default function TodayPage() {
 
       <div className="stagger grid gap-4 md:grid-cols-3">
         {targets ? (
-          <TargetsCard t={targets} />
+          <TargetsCard t={targets} loggedCalories={loggedCalories} />
         ) : (
           <Card className="animate-fade-up p-5">
             <div className="flex items-center gap-2 text-leaf-700">
