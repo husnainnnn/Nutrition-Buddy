@@ -8,7 +8,16 @@
 
 import { useMemo, useRef, useState } from "react";
 import { useData } from "@/lib/store";
-import { calculateTargets } from "@/lib/nutrition";
+import { calculateTargets, type NutritionTargets } from "@/lib/nutrition";
+import {
+  analysesForDay,
+  buildDayReport,
+  dayLabel,
+  loggedDays,
+  todayKey,
+  type DayGrade,
+  type DayReport,
+} from "@/lib/daily-report";
 import {
   analysePlate,
   buildAnalysis,
@@ -16,7 +25,7 @@ import {
   type PlateResult,
 } from "@/lib/photo-analysis";
 import { FOODS, foodsForDiet, type MealSlot } from "@/lib/meal-buddy";
-import type { Verdict } from "@/lib/types";
+import type { PhotoAnalysis, Verdict } from "@/lib/types";
 import { Card, CardHeader, Field, GhostButton, OptionCard, PrimaryButton, TextInput } from "@/components/ui";
 import { ProgressRing, useCountUp } from "@/components/ProgressRing";
 import { BowlIcon, CameraIcon, LeafIcon } from "@/components/icons";
@@ -209,10 +218,280 @@ function ResultCard({ result, onSave, saved }: { result: PlateResult; onSave: ()
   );
 }
 
+const GRADE_STYLE: Record<DayGrade, string> = {
+  "Not logged yet": "bg-cream-100 text-stone-600",
+  "In progress": "bg-leaf-50 text-leaf-700",
+  "On target": "bg-leaf-100 text-leaf-800",
+  Close: "bg-leaf-50 text-leaf-700",
+  "Under target": "bg-honey-400/20 text-honey-500",
+  "Over target": "bg-tomato-500/10 text-tomato-600",
+  "A mixed day": "bg-honey-400/20 text-honey-500",
+};
+
+function GradeBadge({ grade }: { grade: DayGrade }) {
+  return (
+    <span className={`inline-block shrink-0 rounded-full px-3 py-1 text-xs font-bold ${GRADE_STYLE[grade]}`}>
+      {grade}
+    </span>
+  );
+}
+
+/** One nutrient row: how much of the daily target is eaten so far. */
+function TargetBar({
+  name,
+  eaten,
+  target,
+  unit,
+  barClassName,
+}: {
+  name: string;
+  eaten: number;
+  target: number;
+  unit: string;
+  barClassName: string;
+}) {
+  const pct = target > 0 ? Math.round((eaten / target) * 100) : 0;
+  return (
+    <div>
+      <div className="flex items-baseline justify-between text-sm">
+        <span className="font-medium text-stone-700">{name}</span>
+        <span className="text-stone-500">
+          <span className="font-semibold text-stone-800">
+            {eaten.toLocaleString()}
+            {unit}
+          </span>{" "}
+          of {target.toLocaleString()}
+          {unit} · {pct}%
+        </span>
+      </div>
+      <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-cream-200">
+        <div
+          className={`h-full rounded-full transition-[width] duration-700 ease-out ${barClassName}`}
+          style={{ width: `${Math.min(100, pct)}%` }}
+        />
+      </div>
+    </div>
+  );
+}
+
+/** Today's log: totals so far against the targets, and what each meal slot holds. */
+function TodaysLogCard({ report, targets }: { report: DayReport; targets: NutritionTargets | null }) {
+  const loggedCalories = useCountUp(report.calories);
+  const fraction =
+    targets && targets.calories > 0 ? Math.min(1, report.calories / targets.calories) : 0;
+  const ringClass =
+    report.caloriesPct !== null && report.caloriesPct > 120 ? "stroke-tomato-500" : "stroke-leaf-600";
+
+  return (
+    <Card className="animate-fade-up p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-base font-semibold text-leaf-900">Today&apos;s log</h2>
+          <p className="mt-0.5 text-sm text-stone-500">
+            {report.count === 0
+              ? "Nothing logged yet — your totals appear here as you eat."
+              : `${report.count} ${report.count === 1 ? "meal" : "meals"} logged so far today.`}
+          </p>
+        </div>
+        <GradeBadge grade={report.grade} />
+      </div>
+
+      <div className="mt-4 flex flex-col items-center gap-4 sm:flex-row sm:gap-6">
+        <ProgressRing
+          fraction={fraction}
+          label={
+            targets
+              ? `${report.calories} of ${targets.calories} kilocalories logged today`
+              : "Calories logged today"
+          }
+          fillClassName={ringClass}
+        >
+          <span className="text-3xl font-bold tracking-tight text-leaf-900">
+            {loggedCalories.toLocaleString()}
+          </span>
+          <span className="text-xs font-medium text-stone-500">kcal logged</span>
+        </ProgressRing>
+        <div className="w-full flex-1 space-y-3.5">
+          {targets ? (
+            <>
+              <TargetBar name="Protein" eaten={report.proteinG} target={targets.proteinG} unit="g" barClassName="bg-leaf-500" />
+              <TargetBar name="Carbs" eaten={report.carbsG} target={targets.carbsG} unit="g" barClassName="bg-honey-400" />
+              <TargetBar name="Fat" eaten={report.fatG} target={targets.fatG} unit="g" barClassName="bg-tomato-500" />
+            </>
+          ) : (
+            <p className="text-sm leading-relaxed text-stone-500">
+              Complete your profile in Settings and this log will show totals against your
+              calorie and protein targets.
+            </p>
+          )}
+          {report.avgScore !== null ? (
+            <p className="text-xs text-stone-500">
+              Average health score today:{" "}
+              <span className="font-semibold text-stone-800">{report.avgScore}/100</span>
+              {report.bestPlate ? (
+                <>
+                  {" "}· best plate: <span className="font-medium text-stone-700">{report.bestPlate}</span>
+                </>
+              ) : null}
+            </p>
+          ) : null}
+        </div>
+      </div>
+
+      <ul className="mt-5 grid gap-2 sm:grid-cols-2">
+        {report.slots.map((s) => (
+          <li
+            key={s.slot}
+            className="flex items-center justify-between rounded-xl border border-cream-200 bg-cream-50 px-3.5 py-2.5 text-sm"
+          >
+            <span className="font-medium text-stone-700">{s.slot}</span>
+            {s.count > 0 ? (
+              <span className="text-stone-500">
+                {s.count} {s.count === 1 ? "plate" : "plates"} ·{" "}
+                <span className="font-semibold text-stone-800">{s.calories.toLocaleString()} kcal</span> ·{" "}
+                {s.proteinG}g protein
+              </span>
+            ) : (
+              <span className="text-xs text-stone-400">Not logged yet</span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
+function ReportLists({ report }: { report: DayReport }) {
+  return (
+    <>
+      {report.wins.length > 0 ? (
+        <div className="mt-4">
+          <h3 className="text-sm font-semibold text-leaf-800">What went well</h3>
+          <ul className="mt-2 space-y-1.5">
+            {report.wins.map((w) => (
+              <li key={w} className="flex gap-2 text-sm leading-relaxed text-stone-600">
+                <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-leaf-500" aria-hidden="true" />
+                <span>{w}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {report.fixes.length > 0 ? (
+        <div className="mt-4">
+          <h3 className="text-sm font-semibold text-stone-800">What to fix tomorrow</h3>
+          <ul className="mt-2 space-y-1.5">
+            {report.fixes.map((f) => (
+              <li key={f} className="flex gap-2 text-sm leading-relaxed text-stone-600">
+                <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-honey-400" aria-hidden="true" />
+                <span>{f}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+/** The auto-generated end-of-day report for today (or "so far" while the day runs). */
+function ReportCard({ report }: { report: DayReport }) {
+  return (
+    <Card className="animate-fade-up p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-base font-semibold text-leaf-900">
+            {report.isToday ? "Today's report — so far" : "End-of-day report"}
+          </h2>
+          <p className="mt-0.5 text-sm leading-relaxed text-stone-500">{report.headline}</p>
+        </div>
+        <GradeBadge grade={report.grade} />
+      </div>
+      <ReportLists report={report} />
+      {report.wins.length === 0 && report.fixes.length === 0 ? (
+        <p className="mt-4 text-sm leading-relaxed text-stone-500">
+          Log your first meal below — the report fills in as you eat.
+        </p>
+      ) : null}
+      <p className="mt-4 text-xs leading-relaxed text-stone-400">
+        Written from your logged plates and targets — no guesswork, every line names its number.
+      </p>
+    </Card>
+  );
+}
+
+/** Earlier logged days, each with its own end-of-day report. */
+function PastDaysCard({
+  days,
+  targets,
+}: {
+  days: { day: string; analyses: PhotoAnalysis[] }[];
+  targets: NutritionTargets | null;
+}) {
+  const [openDay, setOpenDay] = useState<string | null>(null);
+  if (days.length === 0) return null;
+  return (
+    <Card>
+      <CardHeader
+        title="Past days"
+        sub="Earlier days, with their end-of-day reports. Tap a day to open it."
+      />
+      <ul className="space-y-2 p-5">
+        {days.map(({ day, analyses }) => {
+          const report = buildDayReport(day, analyses, targets);
+          const open = openDay === day;
+          return (
+            <li key={day} className="rounded-xl border border-cream-200 bg-cream-50">
+              <button
+                type="button"
+                onClick={() => setOpenDay(open ? null : day)}
+                aria-expanded={open}
+                className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
+              >
+                <span className="min-w-0">
+                  <span className="block text-sm font-semibold text-stone-800">{dayLabel(day)}</span>
+                  <span className="block text-xs text-stone-500">
+                    {report.count} {report.count === 1 ? "meal" : "meals"} ·{" "}
+                    {report.calories.toLocaleString()} kcal · {report.proteinG}g protein
+                    {report.avgScore !== null ? ` · score ${report.avgScore}/100` : ""}
+                  </span>
+                </span>
+                <GradeBadge grade={report.grade} />
+              </button>
+              {open ? (
+                <div className="border-t border-cream-200 px-4 pb-4 pt-3 animate-fade-in">
+                  <p className="text-sm leading-relaxed text-stone-600">{report.headline}</p>
+                  <ReportLists report={report} />
+                </div>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
+    </Card>
+  );
+}
+
 export default function LogPage() {
   const { state, addAnalysis, removeAnalysis } = useData();
   const p = state.profile;
   const dietFoods = useMemo(() => foodsForDiet(p.diet), [p.diet]);
+  const targets = calculateTargets(p);
+
+  // Today's log + report, rebuilt from the saved plates whenever they change.
+  const today = todayKey();
+  const todayAnalyses = useMemo(
+    () => analysesForDay(state.analyses, today),
+    [state.analyses, today]
+  );
+  const todayReport = useMemo(
+    () => buildDayReport(today, todayAnalyses, targets),
+    [today, todayAnalyses, targets]
+  );
+  const pastDays = useMemo(
+    () => loggedDays(state.analyses).filter((d) => d.day !== today),
+    [state.analyses, today]
+  );
 
   const [photo, setPhoto] = useState<string | null>(null);
   const [photoError, setPhotoError] = useState("");
@@ -310,12 +589,16 @@ export default function LogPage() {
   return (
     <div className="mx-auto max-w-xl space-y-6 animate-fade-up">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-leaf-900">Photo meal check</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-leaf-900">Daily log</h1>
         <p className="mt-1 text-sm text-stone-500">
-          Snap your plate, tell us what&apos;s on it, and get calories, macros, a health
-          verdict and a better alternative.
+          Log meals through the day — snap a plate below — and get an end-of-day report
+          against your targets.
         </p>
       </div>
+
+      <TodaysLogCard report={todayReport} targets={targets} />
+
+      <ReportCard report={todayReport} />
 
       <Card>
         <CardHeader
@@ -502,7 +785,7 @@ export default function LogPage() {
       <Card>
         <CardHeader
           title="Checked plates"
-          sub="Saved analyses — your photo log so far. The end-of-day report (Wed 2 Dec) will total these against your targets."
+          sub="Saved analyses — your photo log so far. The report above totals these against your targets."
         />
         {state.analyses.length === 0 ? (
           <p className="p-5 text-sm leading-relaxed text-stone-500">
@@ -565,6 +848,8 @@ export default function LogPage() {
           </ul>
         )}
       </Card>
+
+      <PastDaysCard days={pastDays} targets={targets} />
     </div>
   );
 }
