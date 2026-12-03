@@ -174,7 +174,7 @@ const COMING = [
   },
   {
     href: "/progress",
-    date: "Thu 3 Dec",
+    date: "Live",
     icon: ChartIcon,
     title: "Progress",
     text: "Weight log, weekly charts, streaks and reminders.",

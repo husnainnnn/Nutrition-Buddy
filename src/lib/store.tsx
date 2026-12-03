@@ -14,7 +14,7 @@ import {
   type ReactNode,
 } from "react";
 import { buildDemoState } from "./demo-data";
-import { emptyState, profileComplete, type AppState, type PhotoAnalysis, type Profile, type Settings } from "./types";
+import { emptyState, profileComplete, type AppState, type PhotoAnalysis, type Profile, type Reminders, type Settings, type WeightEntry } from "./types";
 
 const STORAGE_KEY = "nb-data-v1";
 
@@ -26,7 +26,13 @@ function loadStored(): AppState | null {
     const parsed = JSON.parse(raw) as AppState;
     if (!parsed || typeof parsed !== "object" || !parsed.profile) return null;
     // States saved before photo analysis (Tue 1 Dec) have no analyses list.
-    return { ...parsed, analyses: Array.isArray(parsed.analyses) ? parsed.analyses : [] };
+    // States saved before progress (Thu 3 Dec) have no weights/reminders.
+    return {
+      ...parsed,
+      analyses: Array.isArray(parsed.analyses) ? parsed.analyses : [],
+      weights: Array.isArray(parsed.weights) ? parsed.weights : [],
+      reminders: parsed.reminders ?? { mealLog: true, weighIn: true, weighInDay: 1 },
+    };
   } catch {
     return null;
   }
@@ -40,6 +46,9 @@ interface DataContextValue {
   updateSettings: (patch: Partial<Settings>) => void;
   addAnalysis: (a: PhotoAnalysis) => void;
   removeAnalysis: (id: string) => void;
+  addWeightEntry: (weightKg: number, date: string) => void;
+  removeWeightEntry: (id: string) => void;
+  updateReminders: (patch: Partial<Reminders>) => void;
   loadDemoData: () => void;
   clearAllData: () => void;
 }
@@ -90,6 +99,27 @@ export function DataProvider({ children }: { children: ReactNode }) {
     setState((s) => ({ ...s, analyses: s.analyses.filter((a) => a.id !== id) }));
   }, []);
 
+  const addWeightEntry = useCallback((weightKg: number, date: string) => {
+    setState((s) => {
+      const entry: WeightEntry = {
+        id: `w-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        date,
+        weightKg,
+      };
+      // One entry per day: a new weigh-in replaces the same day's old one.
+      const rest = s.weights.filter((w) => w.date !== date);
+      return { ...s, weights: [entry, ...rest] };
+    });
+  }, []);
+
+  const removeWeightEntry = useCallback((id: string) => {
+    setState((s) => ({ ...s, weights: s.weights.filter((w) => w.id !== id) }));
+  }, []);
+
+  const updateReminders = useCallback((patch: Partial<Reminders>) => {
+    setState((s) => ({ ...s, reminders: { ...s.reminders, ...patch } }));
+  }, []);
+
   const loadDemoData = useCallback(() => {
     setState(buildDemoState());
   }, []);
@@ -105,7 +135,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
   return (
     <DataContext.Provider
-      value={{ state, ready, updateProfile, setProfile, updateSettings, addAnalysis, removeAnalysis, loadDemoData, clearAllData }}
+      value={{ state, ready, updateProfile, setProfile, updateSettings, addAnalysis, removeAnalysis, addWeightEntry, removeWeightEntry, updateReminders, loadDemoData, clearAllData }}
     >
       {children}
     </DataContext.Provider>

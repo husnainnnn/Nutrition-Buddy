@@ -95,3 +95,24 @@ export function DropletIcon({ className }: IconProps) {
     <path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11Z" />
   );
 }
+
+export function ScaleIcon({ className }: IconProps) {
+  return base(
+    className,
+    <>
+      <path d="M12 3v18M8 21h8" />
+      <path d="M5 7h14" />
+      <path d="M7 7l-2.5 6a2.9 2.9 0 0 0 5 0L7 7ZM17 7l-2.5 6a2.9 2.9 0 0 0 5 0L17 7Z" />
+    </>
+  );
+}
+
+export function BellIcon({ className }: IconProps) {
+  return base(
+    className,
+    <>
+      <path d="M18 9a6 6 0 1 0-12 0c0 6-2.5 7-2.5 7h17S18 15 18 9" />
+      <path d="M10 20a2.2 2.2 0 0 0 4 0" />
+    </>
+  );
+}
