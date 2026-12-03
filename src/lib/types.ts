@@ -35,6 +35,27 @@ export interface Settings {
   photoApiKey: string;
 }
 
+/** One weigh-in: the date (local "YYYY-MM-DD") and the weight that day. */
+export interface WeightEntry {
+  id: string;
+  date: string;
+  weightKg: number;
+}
+
+/** Reminder preferences. Reminders are in-app nudges: when the app is
+ *  open it points out a missed meal or a weigh-in day. Nothing is sent
+ *  anywhere and no notification permission is needed. */
+export interface Reminders {
+  /** Nudge when a main meal's usual time has passed and it isn't logged. */
+  mealLog: boolean;
+  /** Nudge to weigh in on one chosen day each week. */
+  weighIn: boolean;
+  /** Day of the week for the weigh-in nudge (0 = Sunday … 6 = Saturday). */
+  weighInDay: number;
+}
+
+export const WEEKDAY_LABELS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
 export type Verdict = "Great choice" | "Good meal" | "Okay — room to improve" | "Treat meal";
 
 export interface PhotoAnalysisItem {
@@ -78,6 +99,9 @@ export interface AppState {
   settings: Settings;
   /** Saved photo analyses, newest first. Kept small (see store cap). */
   analyses: PhotoAnalysis[];
+  /** Weigh-ins, newest first. The latest one is the current weight. */
+  weights: WeightEntry[];
+  reminders: Reminders;
 }
 
 export const ACTIVITY_OPTIONS: { value: ActivityLevel; label: string; hint: string }[] = [
@@ -128,6 +152,8 @@ export function emptyState(): AppState {
     profile: defaultProfile(),
     settings: { photoApiKey: "" },
     analyses: [],
+    weights: [],
+    reminders: { mealLog: true, weighIn: true, weighInDay: 1 },
   };
 }
 
