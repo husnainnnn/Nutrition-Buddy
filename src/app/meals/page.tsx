@@ -18,6 +18,7 @@ import {
   type Food,
 } from "@/lib/meal-buddy";
 import { Card, CardHeader, GhostButton, PrimaryButton, TextInput } from "@/components/ui";
+import { FavouriteButton } from "@/components/FavouriteButton";
 import { BowlIcon, LeafIcon } from "@/components/icons";
 
 function DietTabs({
@@ -91,15 +92,24 @@ function CoverageBar({
 }
 
 function FoodRow({ food, maxProtein }: { food: Food; maxProtein: number }) {
+  const { state, toggleFavouriteFood } = useData();
+  const isFavourite = state.favouriteFoods.includes(food.id);
   const width = Math.max(4, (food.proteinPer100g / maxProtein) * 100);
   return (
     <li className="animate-fade-in border-b border-cream-200 px-5 py-3.5 last:border-b-0">
       <div className="flex items-baseline justify-between gap-3">
-        <div>
-          <p className="text-sm font-semibold text-stone-800">{food.name}</p>
-          <p className="mt-0.5 text-xs text-stone-500">
-            {food.serving} · {food.calories} kcal
-          </p>
+        <div className="flex min-w-0 items-start gap-1">
+          <FavouriteButton
+            active={isFavourite}
+            onToggle={() => toggleFavouriteFood(food.id)}
+            foodName={food.name}
+          />
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-stone-800">{food.name}</p>
+            <p className="mt-0.5 text-xs text-stone-500">
+              {food.serving} · {food.calories} kcal
+            </p>
+          </div>
         </div>
         <p className="shrink-0 text-right text-sm">
           <span className="font-bold text-leaf-700">{food.proteinG}g</span>{" "}
@@ -285,12 +295,13 @@ export default function MealsPage() {
           <div>
             <h2 className="text-base font-semibold text-leaf-900">Eating something else?</h2>
             <p className="mt-1 text-sm leading-relaxed text-stone-600">
-              From tomorrow you can snap a photo of any plate and get its calories, protein
-              and a health verdict — even if it isn&apos;t on this list.
+              Snap a photo of any plate and get its calories, protein and a health verdict —
+              even if it isn&apos;t on this list. Star a food above and it jumps to the top
+              of the picker when you log.
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
               <Link href="/log">
-                <PrimaryButton>Photo meal check, Tue 1 Dec</PrimaryButton>
+                <PrimaryButton>Check a plate</PrimaryButton>
               </Link>
               <Link href="/settings">
                 <GhostButton>Change my diet</GhostButton>

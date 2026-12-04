@@ -16,7 +16,8 @@ import {
 import { Card, CardHeader } from "@/components/ui";
 import { ProgressRing, useCountUp } from "@/components/ProgressRing";
 import { analysesForDay, todayKey } from "@/lib/daily-report";
-import { BowlIcon, CameraIcon, ChartIcon, DropletIcon, LeafIcon, LogIcon } from "@/components/icons";
+import { BowlIcon, CameraIcon, ChartIcon, DropletIcon, LeafIcon, LogIcon, StarIcon } from "@/components/icons";
+import { WaterTracker } from "@/components/WaterTracker";
 
 function labelFor<T extends string>(options: { value: T; label: string }[], value: T): string {
   return options.find((o) => o.value === value)?.label ?? value;
@@ -132,12 +133,8 @@ function TargetsCard({ t, loggedCalories }: { t: NutritionTargets; loggedCalorie
         <MacroRow name="Fat" grams={t.fatG} kcal={fatKcal} share={fatKcal / t.calories} barClassName="bg-tomato-500" />
       </div>
 
-      <div className="mt-5 flex items-center justify-between rounded-xl bg-leaf-50 px-3.5 py-2.5 text-sm">
-        <span className="flex items-center gap-2 font-medium text-leaf-800">
-          <DropletIcon className="h-4 w-4" />
-          Water
-        </span>
-        <span className="font-semibold text-leaf-800">{t.waterGlasses} glasses / day</span>
+      <div className="mt-5 rounded-xl bg-leaf-50 px-3.5 py-3">
+        <WaterTracker />
       </div>
 
       <Link
@@ -178,6 +175,20 @@ const COMING = [
     icon: ChartIcon,
     title: "Progress",
     text: "Weight log, weekly charts, streaks and reminders.",
+  },
+  {
+    href: "/",
+    date: "Live",
+    icon: DropletIcon,
+    title: "Water tracking",
+    text: "Tap a droplet for every glass you drink — your daily goal is on the targets card above.",
+  },
+  {
+    href: "/log",
+    date: "Live",
+    icon: StarIcon,
+    title: "Favourites & recent foods",
+    text: "Star the foods you eat most, and your last week's plates show up first when you log.",
   },
 ];
 
@@ -335,7 +346,7 @@ export default function TodayPage() {
       ) : null}
 
       <Card className="animate-fade-up">
-        <CardHeader title="Coming this week" sub="One new feature every day, until Sat 5 Dec." />
+        <CardHeader title="Your toolkit" sub="Everything is live — built one feature a day, until Sat 5 Dec." />
         <ul className="grid gap-3 p-5 sm:grid-cols-2">
           {COMING.map((c) => (
             <li key={c.title}>

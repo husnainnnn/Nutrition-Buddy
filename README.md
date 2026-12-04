@@ -16,6 +16,10 @@ end-of-day report on how you did.
 - **Daily log + end-of-day report** — log meals through the day, get totals
   against your targets and what to fix tomorrow.
 - **Progress** — weight log, weekly charts, streaks and reminders.
+- **Water tracking** — tap a droplet for every glass you drink, against your
+  daily goal.
+- **Favourites & recent foods** — star the foods you eat most, and foods from
+  plates you saved show up first when you log.
 
 ## How it works
 

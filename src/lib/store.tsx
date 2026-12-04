@@ -27,11 +27,14 @@ function loadStored(): AppState | null {
     if (!parsed || typeof parsed !== "object" || !parsed.profile) return null;
     // States saved before photo analysis (Tue 1 Dec) have no analyses list.
     // States saved before progress (Thu 3 Dec) have no weights/reminders.
+    // States saved before water + favourites (Fri 4 Dec) have neither.
     return {
       ...parsed,
       analyses: Array.isArray(parsed.analyses) ? parsed.analyses : [],
       weights: Array.isArray(parsed.weights) ? parsed.weights : [],
       reminders: parsed.reminders ?? { mealLog: true, weighIn: true, weighInDay: 1 },
+      water: parsed.water && typeof parsed.water === "object" ? parsed.water : {},
+      favouriteFoods: Array.isArray(parsed.favouriteFoods) ? parsed.favouriteFoods : [],
     };
   } catch {
     return null;
@@ -49,6 +52,8 @@ interface DataContextValue {
   addWeightEntry: (weightKg: number, date: string) => void;
   removeWeightEntry: (id: string) => void;
   updateReminders: (patch: Partial<Reminders>) => void;
+  setWater: (day: string, glasses: number) => void;
+  toggleFavouriteFood: (foodId: string) => void;
   loadDemoData: () => void;
   clearAllData: () => void;
 }
@@ -120,6 +125,25 @@ export function DataProvider({ children }: { children: ReactNode }) {
     setState((s) => ({ ...s, reminders: { ...s.reminders, ...patch } }));
   }, []);
 
+  const setWater = useCallback((day: string, glasses: number) => {
+    const n = Math.max(0, Math.min(30, Math.floor(glasses) || 0));
+    setState((s) => {
+      const water = { ...s.water };
+      if (n === 0) delete water[day];
+      else water[day] = n;
+      return { ...s, water };
+    });
+  }, []);
+
+  const toggleFavouriteFood = useCallback((foodId: string) => {
+    setState((s) => ({
+      ...s,
+      favouriteFoods: s.favouriteFoods.includes(foodId)
+        ? s.favouriteFoods.filter((f) => f !== foodId)
+        : [...s.favouriteFoods, foodId],
+    }));
+  }, []);
+
   const loadDemoData = useCallback(() => {
     setState(buildDemoState());
   }, []);
@@ -135,7 +159,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
   return (
     <DataContext.Provider
-      value={{ state, ready, updateProfile, setProfile, updateSettings, addAnalysis, removeAnalysis, addWeightEntry, removeWeightEntry, updateReminders, loadDemoData, clearAllData }}
+      value={{ state, ready, updateProfile, setProfile, updateSettings, addAnalysis, removeAnalysis, addWeightEntry, removeWeightEntry, updateReminders, setWater, toggleFavouriteFood, loadDemoData, clearAllData }}
     >
       {children}
     </DataContext.Provider>
