@@ -14,6 +14,7 @@ import {
   buildDayReport,
   dayLabel,
   loggedDays,
+  recentFoodIds,
   todayKey,
   type DayGrade,
   type DayReport,
@@ -28,6 +29,8 @@ import { FOODS, foodsForDiet, type MealSlot } from "@/lib/meal-buddy";
 import type { PhotoAnalysis, Verdict } from "@/lib/types";
 import { Card, CardHeader, Field, GhostButton, OptionCard, PrimaryButton, TextInput } from "@/components/ui";
 import { ProgressRing, useCountUp } from "@/components/ProgressRing";
+import { WaterTracker } from "@/components/WaterTracker";
+import { FavouriteButton } from "@/components/FavouriteButton";
 import { BowlIcon, CameraIcon, LeafIcon } from "@/components/icons";
 
 const SLOTS: MealSlot[] = ["Breakfast", "Lunch", "Dinner", "Snack"];
@@ -472,8 +475,43 @@ function PastDaysCard({
   );
 }
 
+/** One row in the food picker: star it, or add it to the plate. */
+function FoodPickerRow({
+  food,
+  isFavourite,
+  onToggleFavourite,
+  picked,
+  onAdd,
+}: {
+  food: (typeof FOODS)[number];
+  isFavourite: boolean;
+  onToggleFavourite: () => void;
+  picked: boolean;
+  onAdd: () => void;
+}) {
+  return (
+    <li className="flex items-center justify-between gap-2 rounded-xl border border-cream-200 bg-cream-50 px-3.5 py-2.5">
+      <FavouriteButton active={isFavourite} onToggle={onToggleFavourite} foodName={food.name} />
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-medium text-stone-800">{food.name}</span>
+        <span className="block text-xs text-stone-500">
+          {food.serving} · {food.calories} kcal · {food.proteinG}g protein
+        </span>
+      </span>
+      <GhostButton
+        type="button"
+        onClick={onAdd}
+        disabled={picked}
+        className="shrink-0 px-3 py-1.5 text-xs"
+      >
+        {picked ? "Added" : "Add"}
+      </GhostButton>
+    </li>
+  );
+}
+
 export default function LogPage() {
-  const { state, addAnalysis, removeAnalysis } = useData();
+  const { state, addAnalysis, removeAnalysis, toggleFavouriteFood } = useData();
   const p = state.profile;
   const dietFoods = useMemo(() => foodsForDiet(p.diet), [p.diet]);
   const targets = calculateTargets(p);
@@ -505,13 +543,33 @@ export default function LogPage() {
   const fileRef = useRef<HTMLInputElement>(null);
 
   const pickedIds = new Set(picked.map((x) => x.foodId));
+  const isFavourite = (id: string) => state.favouriteFoods.includes(id);
+  const favouriteFoods = useMemo(
+    () =>
+      state.favouriteFoods
+        .map((id) => FOODS.find((f) => f.id === id))
+        .filter((f): f is (typeof FOODS)[number] => f !== undefined && f.diets.includes(p.diet)),
+    [state.favouriteFoods, p.diet]
+  );
+  const recentFoods = useMemo(() => {
+    const ids = recentFoodIds(state.analyses);
+    return ids
+      .map((id) => FOODS.find((f) => f.id === id))
+      .filter(
+        (f): f is (typeof FOODS)[number] =>
+          f !== undefined && f.diets.includes(p.diet) && !state.favouriteFoods.includes(f.id)
+      );
+  }, [state.analyses, state.favouriteFoods, p.diet]);
   const searchResults = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return dietFoods.slice(0, 6);
+    if (!q) {
+      const shown = new Set([...favouriteFoods, ...recentFoods].map((f) => f.id));
+      return dietFoods.filter((f) => !shown.has(f.id)).slice(0, 6);
+    }
     return dietFoods.filter(
       (f) => f.name.toLowerCase().includes(q) || f.note?.toLowerCase().includes(q)
     );
-  }, [query, dietFoods]);
+  }, [query, dietFoods, favouriteFoods, recentFoods]);
 
   const addFood = (foodId: string) => {
     setPicked((prev) =>
@@ -597,6 +655,16 @@ export default function LogPage() {
       </div>
 
       <TodaysLogCard report={todayReport} targets={targets} />
+
+      <Card className="animate-fade-up">
+        <CardHeader
+          title="Water today"
+          sub={`Tap a droplet for every glass — your goal is ${p.waterGlasses || 8} glasses a day.`}
+        />
+        <div className="p-5">
+          <WaterTracker />
+        </div>
+      </Card>
 
       <ReportCard report={todayReport} />
 
@@ -687,27 +755,59 @@ export default function LogPage() {
               placeholder="Search foods…"
             />
           </Field>
+          {!query.trim() && favouriteFoods.length > 0 ? (
+            <div>
+              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-stone-500">
+                Your favourites
+              </h3>
+              <ul className="space-y-2">
+                {favouriteFoods.map((f) => (
+                  <FoodPickerRow
+                    key={f.id}
+                    food={f}
+                    isFavourite
+                    onToggleFavourite={() => toggleFavouriteFood(f.id)}
+                    picked={pickedIds.has(f.id)}
+                    onAdd={() => addFood(f.id)}
+                  />
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          {!query.trim() && recentFoods.length > 0 ? (
+            <div>
+              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-stone-500">
+                Recent — from your last week&apos;s plates
+              </h3>
+              <ul className="space-y-2">
+                {recentFoods.map((f) => (
+                  <FoodPickerRow
+                    key={f.id}
+                    food={f}
+                    isFavourite={isFavourite(f.id)}
+                    onToggleFavourite={() => toggleFavouriteFood(f.id)}
+                    picked={pickedIds.has(f.id)}
+                    onAdd={() => addFood(f.id)}
+                  />
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          {!query.trim() && (favouriteFoods.length > 0 || recentFoods.length > 0) ? (
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-stone-500">
+              More foods
+            </h3>
+          ) : null}
           <ul className="space-y-2">
             {searchResults.map((f) => (
-              <li
+              <FoodPickerRow
                 key={f.id}
-                className="flex items-center justify-between gap-3 rounded-xl border border-cream-200 bg-cream-50 px-3.5 py-2.5"
-              >
-                <span>
-                  <span className="block text-sm font-medium text-stone-800">{f.name}</span>
-                  <span className="block text-xs text-stone-500">
-                    {f.serving} · {f.calories} kcal · {f.proteinG}g protein
-                  </span>
-                </span>
-                <GhostButton
-                  type="button"
-                  onClick={() => addFood(f.id)}
-                  disabled={pickedIds.has(f.id)}
-                  className="shrink-0 px-3 py-1.5 text-xs"
-                >
-                  {pickedIds.has(f.id) ? "Added" : "Add"}
-                </GhostButton>
-              </li>
+                food={f}
+                isFavourite={isFavourite(f.id)}
+                onToggleFavourite={() => toggleFavouriteFood(f.id)}
+                picked={pickedIds.has(f.id)}
+                onAdd={() => addFood(f.id)}
+              />
             ))}
             {searchResults.length === 0 ? (
               <li className="rounded-xl border border-cream-200 px-3.5 py-3 text-sm text-stone-500">
@@ -715,6 +815,12 @@ export default function LogPage() {
               </li>
             ) : null}
           </ul>
+          {!query.trim() && favouriteFoods.length === 0 && recentFoods.length === 0 ? (
+            <p className="text-xs leading-relaxed text-stone-400">
+              Tip: tap the star on a food to pin it here as a favourite, and foods from
+              plates you save show up under Recent for a week.
+            </p>
+          ) : null}
 
           {picked.length > 0 ? (
             <div>
