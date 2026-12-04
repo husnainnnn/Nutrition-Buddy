@@ -44,6 +44,30 @@ export function loggedDays(analyses: PhotoAnalysis[]): { day: string; analyses: 
     .map(([day, list]) => ({ day, analyses: list }));
 }
 
+/** Food ids logged in the last `days` days, most recent first, no
+ *  repeats — the "recent foods" shortcut in the food picker. A food
+ *  becomes recent the moment a plate containing it is saved. */
+export function recentFoodIds(
+  analyses: PhotoAnalysis[],
+  days = 7,
+  now = new Date()
+): string[] {
+  const cutoff = new Date(now);
+  cutoff.setDate(cutoff.getDate() - days);
+  const seen = new Set<string>();
+  const ids: string[] = [];
+  for (const a of analyses) {
+    if (new Date(a.createdAt) < cutoff) continue;
+    for (const it of a.items) {
+      if (!seen.has(it.foodId)) {
+        seen.add(it.foodId);
+        ids.push(it.foodId);
+      }
+    }
+  }
+  return ids;
+}
+
 /** "Today", "Yesterday", or "Mon 1 Dec" for a day key. */
 export function dayLabel(day: string, now = new Date()): string {
   if (day === dayKey(now)) return "Today";

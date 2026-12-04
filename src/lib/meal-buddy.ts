@@ -45,7 +45,6 @@ export interface DayPlan {
 const VEG: Diet[] = ["veg", "non-veg", "desi", "high-protein"];
 const VEG_ONLY: Diet[] = ["veg", "non-veg", "desi"];
 const DESI: Diet[] = ["desi", "non-veg"];
-const MEAT: Diet[] = ["non-veg", "high-protein"];
 
 export const FOODS: Food[] = [
   {

@@ -4,6 +4,7 @@
 // their own answers during onboarding or from Settings.
 
 import type { AppState, WeightEntry } from "./types";
+import { dayKey } from "./daily-report";
 
 export const DEMO_PROFILE: AppState["profile"] = {
   name: "Demo User",
@@ -35,5 +36,8 @@ export function buildDemoState(): AppState {
     analyses: [],
     weights: DEMO_WEIGHTS.map((w) => ({ ...w })),
     reminders: { mealLog: true, weighIn: true, weighInDay: 1 },
+    // 5 of 8 glasses drunk today, so the water tracker shows a real state.
+    water: { [dayKey(new Date())]: 5 },
+    favouriteFoods: ["chicken-breast", "daal-masoor", "eggs"],
   };
 }

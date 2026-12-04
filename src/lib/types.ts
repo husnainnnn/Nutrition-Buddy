@@ -102,6 +102,10 @@ export interface AppState {
   /** Weigh-ins, newest first. The latest one is the current weight. */
   weights: WeightEntry[];
   reminders: Reminders;
+  /** Glasses of water drunk per local day ("YYYY-MM-DD" → count). */
+  water: Record<string, number>;
+  /** Food ids the user starred — shown first when picking foods. */
+  favouriteFoods: string[];
 }
 
 export const ACTIVITY_OPTIONS: { value: ActivityLevel; label: string; hint: string }[] = [
@@ -154,6 +158,8 @@ export function emptyState(): AppState {
     analyses: [],
     weights: [],
     reminders: { mealLog: true, weighIn: true, weighInDay: 1 },
+    water: {},
+    favouriteFoods: [],
   };
 }
 
