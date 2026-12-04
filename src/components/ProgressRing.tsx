@@ -13,8 +13,9 @@ export function useCountUp(target: number, durationMs = 900): number {
 
   useEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      setValue(target);
-      return;
+      // Defer the setState out of the effect body (react-hooks rule).
+      const id = requestAnimationFrame(() => setValue(target));
+      return () => cancelAnimationFrame(id);
     }
     let raf = 0;
     const start = performance.now();
