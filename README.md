@@ -20,6 +20,8 @@ end-of-day report on how you did.
   daily goal.
 - **Favourites & recent foods** — star the foods you eat most, and foods from
   plates you saved show up first when you log.
+- **Hunger & mood check-ins** — note how hungry you were and how you felt with
+  each meal, and spot patterns in your log.
 
 ## How it works
 

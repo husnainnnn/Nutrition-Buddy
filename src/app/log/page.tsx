@@ -20,6 +20,14 @@ import {
   type DayReport,
 } from "@/lib/daily-report";
 import {
+  HUNGER_OPTIONS,
+  MOOD_OPTIONS,
+  hungerLabel,
+  moodLabel,
+  summariseCheckins,
+  type CheckinSummary,
+} from "@/lib/checkins";
+import {
   analysePlate,
   buildAnalysis,
   matchFoods,
@@ -278,7 +286,15 @@ function TargetBar({
 }
 
 /** Today's log: totals so far against the targets, and what each meal slot holds. */
-function TodaysLogCard({ report, targets }: { report: DayReport; targets: NutritionTargets | null }) {
+function TodaysLogCard({
+  report,
+  targets,
+  checkins,
+}: {
+  report: DayReport;
+  targets: NutritionTargets | null;
+  checkins: CheckinSummary | null;
+}) {
   const loggedCalories = useCountUp(report.calories);
   const fraction =
     targets && targets.calories > 0 ? Math.min(1, report.calories / targets.calories) : 0;
@@ -336,6 +352,26 @@ function TodaysLogCard({ report, targets }: { report: DayReport; targets: Nutrit
                   {" "}· best plate: <span className="font-medium text-stone-700">{report.bestPlate}</span>
                 </>
               ) : null}
+            </p>
+          ) : null}
+          {checkins && checkins.count > 0 ? (
+            <p className="text-xs text-stone-500">
+              How you felt today:{" "}
+              {checkins.topMood ? (
+                <>
+                  mostly <span className="font-semibold text-stone-800">{checkins.topMood.toLowerCase()}</span>
+                </>
+              ) : null}
+              {checkins.topMood && checkins.avgHungerLabel ? " · " : ""}
+              {checkins.avgHungerLabel ? (
+                <>
+                  average hunger{" "}
+                  <span className="font-semibold text-stone-800">
+                    {checkins.avgHungerLabel.toLowerCase()} ({checkins.avgHunger}/5)
+                  </span>
+                </>
+              ) : null}
+              {" "}across {checkins.count} {checkins.count === 1 ? "check-in" : "check-ins"}.
             </p>
           ) : null}
         </div>
@@ -530,10 +566,16 @@ export default function LogPage() {
     () => loggedDays(state.analyses).filter((d) => d.day !== today),
     [state.analyses, today]
   );
+  const todayCheckins = useMemo(
+    () => summariseCheckins(todayAnalyses),
+    [todayAnalyses]
+  );
 
   const [photo, setPhoto] = useState<string | null>(null);
   const [photoError, setPhotoError] = useState("");
   const [slot, setSlot] = useState<MealSlot>(defaultSlot);
+  const [hunger, setHunger] = useState<number | null>(null);
+  const [mood, setMood] = useState<string | null>(null);
   const [description, setDescription] = useState("");
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<{ foodId: string; servings: number }[]>([]);
@@ -629,7 +671,7 @@ export default function LogPage() {
 
   const save = () => {
     if (!result) return;
-    addAnalysis(buildAnalysis(result, slot, photo, description));
+    addAnalysis(buildAnalysis(result, slot, photo, description, { hunger, mood }));
     setSaved(true);
   };
 
@@ -641,6 +683,8 @@ export default function LogPage() {
     setResult(null);
     setSaved(false);
     setMatchNote("");
+    setHunger(null);
+    setMood(null);
     if (fileRef.current) fileRef.current.value = "";
   };
 
@@ -654,7 +698,7 @@ export default function LogPage() {
         </p>
       </div>
 
-      <TodaysLogCard report={todayReport} targets={targets} />
+      <TodaysLogCard report={todayReport} targets={targets} checkins={todayCheckins} />
 
       <Card className="animate-fade-up">
         <CardHeader
@@ -724,6 +768,53 @@ export default function LogPage() {
                   onSelect={() => setSlot(s)}
                   title={s}
                 />
+              ))}
+            </div>
+          </Field>
+
+          <Field
+            label="How hungry were you before this meal?"
+            hint="Optional — it helps you spot patterns, like eating when you're not really hungry."
+          >
+            <div className="flex gap-2" role="group" aria-label="Hunger before this meal, 1 to 5">
+              {HUNGER_OPTIONS.map((o) => (
+                <button
+                  key={o.value}
+                  type="button"
+                  onClick={() => setHunger(hunger === o.value ? null : o.value)}
+                  aria-pressed={hunger === o.value}
+                  aria-label={`${o.value} — ${o.label}`}
+                  className={`flex h-10 w-10 items-center justify-center rounded-xl border text-sm font-bold transition active:scale-95 ${
+                    hunger === o.value
+                      ? "border-leaf-600 bg-leaf-50 text-leaf-800"
+                      : "border-cream-300 bg-white text-stone-600 hover:border-leaf-300"
+                  }`}
+                >
+                  {o.value}
+                </button>
+              ))}
+            </div>
+            <span className="mt-1 block text-xs text-stone-500">
+              {hunger ? hungerLabel(hunger) : "1 = barely hungry · 5 = starving — tap again to clear"}
+            </span>
+          </Field>
+
+          <Field label="How were you feeling?" hint="Optional — one word is enough.">
+            <div className="flex flex-wrap gap-2">
+              {MOOD_OPTIONS.map((m) => (
+                <button
+                  key={m.value}
+                  type="button"
+                  onClick={() => setMood(mood === m.value ? null : m.value)}
+                  aria-pressed={mood === m.value}
+                  className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition active:scale-95 ${
+                    mood === m.value
+                      ? "border-leaf-600 bg-leaf-600 text-white"
+                      : "border-cream-300 bg-white text-stone-600 hover:border-leaf-300"
+                  }`}
+                >
+                  {m.label}
+                </button>
               ))}
             </div>
           </Field>
@@ -934,6 +1025,16 @@ export default function LogPage() {
                     })}{" "}
                     · {a.calories} kcal · {a.proteinG}g protein · score {a.score}/100
                   </p>
+                  {hungerLabel(a.hunger) || moodLabel(a.mood) ? (
+                    <p className="mt-0.5 text-xs text-stone-500">
+                      {[
+                        hungerLabel(a.hunger) ? `Hunger: ${hungerLabel(a.hunger)}` : null,
+                        moodLabel(a.mood) ? `Mood: ${moodLabel(a.mood)}` : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </p>
+                  ) : null}
                   {a.swap ? (
                     <p className="mt-1 text-xs leading-relaxed text-leaf-700">
                       {a.swap.kind === "add"

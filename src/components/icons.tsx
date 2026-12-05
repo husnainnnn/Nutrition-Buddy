@@ -134,6 +134,15 @@ export function ScaleIcon({ className }: IconProps) {
   );
 }
 
+export function HeartIcon({ className }: IconProps) {
+  return base(
+    className,
+    <>
+      <path d="M12 20.5S3.5 15.5 3.5 9.6A4.6 4.6 0 0 1 12 6.4a4.6 4.6 0 0 1 8.5 3.2c0 5.9-8.5 10.9-8.5 10.9Z" />
+    </>
+  );
+}
+
 export function BellIcon({ className }: IconProps) {
   return base(
     className,

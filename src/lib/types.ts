@@ -84,6 +84,10 @@ export interface PhotoAnalysis {
   score: number; // 0..100
   verdict: Verdict;
   verdictNote: string;
+  /** Optional check-in saved with the plate: how hungry you were before
+   *  the meal (1–5) and how you were feeling. Older plates have neither. */
+  hunger?: number;
+  mood?: string;
   swap: {
     kind: "swap" | "add";
     fromName: string | null;

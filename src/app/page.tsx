@@ -16,7 +16,7 @@ import {
 import { Card, CardHeader } from "@/components/ui";
 import { ProgressRing, useCountUp } from "@/components/ProgressRing";
 import { analysesForDay, todayKey } from "@/lib/daily-report";
-import { BowlIcon, CameraIcon, ChartIcon, DropletIcon, LeafIcon, LogIcon, StarIcon } from "@/components/icons";
+import { BowlIcon, CameraIcon, ChartIcon, DropletIcon, HeartIcon, LeafIcon, LogIcon, StarIcon } from "@/components/icons";
 import { WaterTracker } from "@/components/WaterTracker";
 
 function labelFor<T extends string>(options: { value: T; label: string }[], value: T): string {
@@ -190,6 +190,13 @@ const COMING = [
     title: "Favourites & recent foods",
     text: "Star the foods you eat most, and your last week's plates show up first when you log.",
   },
+  {
+    href: "/log",
+    date: "Live",
+    icon: HeartIcon,
+    title: "Hunger & mood check-ins",
+    text: "Note how hungry you were and how you felt with each meal — spot patterns like stress eating.",
+  },
 ];
 
 export default function TodayPage() {
@@ -346,7 +353,7 @@ export default function TodayPage() {
       ) : null}
 
       <Card className="animate-fade-up">
-        <CardHeader title="Your toolkit" sub="Everything is live — built one feature a day, until Sat 5 Dec." />
+        <CardHeader title="Your toolkit" sub="Everything is live — the full app, built one feature a day." />
         <ul className="grid gap-3 p-5 sm:grid-cols-2">
           {COMING.map((c) => (
             <li key={c.title}>

@@ -210,13 +210,23 @@ export function matchFoods(query: string, diet: Diet): Food[] {
 }
 
 /** Build the stored record from a plate result. The photo stays in the
- *  browser — it is never uploaded anywhere. */
+ *  browser — it is never uploaded anywhere. An optional check-in (hunger
+ *  1–5, mood word) is stored with the plate when the user gave one. */
 export function buildAnalysis(
   result: PlateResult,
   slot: PhotoAnalysis["slot"],
   photoDataUrl: string | null,
-  description: string
+  description: string,
+  checkin?: { hunger?: number | null; mood?: string | null }
 ): PhotoAnalysis {
+  const hunger =
+    typeof checkin?.hunger === "number" && checkin.hunger >= 1 && checkin.hunger <= 5
+      ? checkin.hunger
+      : undefined;
+  const mood =
+    typeof checkin?.mood === "string" && checkin.mood.trim().length > 0
+      ? checkin.mood.trim()
+      : undefined;
   return {
     id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
     createdAt: new Date().toISOString(),
@@ -231,6 +241,8 @@ export function buildAnalysis(
     score: result.score,
     verdict: result.verdict,
     verdictNote: result.verdictNote,
+    ...(hunger !== undefined ? { hunger } : {}),
+    ...(mood !== undefined ? { mood } : {}),
     swap: result.swap,
   };
 }

@@ -3,8 +3,9 @@
 // the box. Nobody's real data lives here: every user replaces it with
 // their own answers during onboarding or from Settings.
 
-import type { AppState, WeightEntry } from "./types";
+import type { AppState, PhotoAnalysis, WeightEntry } from "./types";
 import { dayKey } from "./daily-report";
+import { analysePlate, buildAnalysis } from "./photo-analysis";
 
 export const DEMO_PROFILE: AppState["profile"] = {
   name: "Demo User",
@@ -33,11 +34,36 @@ export function buildDemoState(): AppState {
   return {
     profile: { ...DEMO_PROFILE },
     settings: { photoApiKey: "" },
-    analyses: [],
+    // One plate from yesterday's lunch, with a hunger + mood check-in —
+    // so "Recent" foods, "Past days" and the check-in display all have
+    // something to show, while today's log stays a clean empty state.
+    analyses: [demoPlate()].filter((a): a is PhotoAnalysis => a !== null),
     weights: DEMO_WEIGHTS.map((w) => ({ ...w })),
     reminders: { mealLog: true, weighIn: true, weighInDay: 1 },
     // 5 of 8 glasses drunk today, so the water tracker shows a real state.
     water: { [dayKey(new Date())]: 5 },
     favouriteFoods: ["chicken-breast", "daal-masoor", "eggs"],
   };
+}
+
+/** Yesterday's lunch: daal chawal and 2 rotis, logged very hungry and
+ *  calm. Dated yesterday at 1:05 pm so it lands in "Past days". */
+function demoPlate(): PhotoAnalysis | null {
+  const result = analysePlate(
+    [
+      { foodId: "daal-masoor", servings: 1 },
+      { foodId: "rice", servings: 1 },
+      { foodId: "roti", servings: 2 },
+    ],
+    "desi"
+  );
+  if (!result) return null;
+  const plate = buildAnalysis(result, "Lunch", null, "Daal chawal, 2 rotis", {
+    hunger: 4,
+    mood: "calm",
+  });
+  const d = new Date();
+  d.setDate(d.getDate() - 1);
+  d.setHours(13, 5, 0, 0);
+  return { ...plate, createdAt: d.toISOString() };
 }
